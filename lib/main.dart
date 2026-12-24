@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'azan.dart';
 import 'settings.dart';
 import 'screens.dart';
 
@@ -6,6 +7,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await settings.load();
   runApp(const MyApp());
+  startAzan();
 }
 
 const gold = Color(0xFFE2C48D), ink = Color(0xFF0B0F1A), panel = Color(0xFF141A29);
@@ -39,7 +41,7 @@ class _ShellState extends State<Shell> {
         listenable: settings,
         builder: (_, __) => Scaffold(
           body: SafeArea(
-            child: [const HomeScreen(), const NamazScreen(), const QiblaScreen(), const SettingsScreen()][tab],
+            child: [HomeScreen(), NamazScreen(), QiblaScreen(), SettingsScreen()][tab],
           ),
           bottomNavigationBar: NavigationBar(
             backgroundColor: ink,
