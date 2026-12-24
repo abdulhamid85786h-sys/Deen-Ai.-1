@@ -1,5 +1,6 @@
 import 'package:adhan/adhan.dart';
 import 'package:flutter/foundation.dart';
+import 'package:geocoding/geocoding.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -31,7 +32,6 @@ class Settings extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Returns an error message, or null on success.
   Future<String?> useGps() async {
     if (!await Geolocator.isLocationServiceEnabled()) return 'Phone ki Location on karein';
     var p = await Geolocator.checkPermission();
@@ -39,15 +39,37 @@ class Settings extends ChangeNotifier {
     if (p == LocationPermission.denied || p == LocationPermission.deniedForever) {
       return 'Location ki permission nahi mili';
     }
+    Position pos;
     try {
-      final pos = await Geolocator.getCurrentPosition(
+      pos = await Geolocator.getCurrentPosition(
           locationSettings: const LocationSettings(
-              accuracy: LocationAccuracy.medium, timeLimit: Duration(seconds: 20)));
-      await setLocation(pos.latitude, pos.longitude, 'GPS location');
-      return null;
+              accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 40)));
     } catch (_) {
-      return 'Location nahi mil saki, dobara koshish karein';
+      return 'Location nahi mili, khuli jagah mein dobara koshish karein';
     }
+    var name = 'GPS location';
+    try {
+      final m = (await placemarkFromCoordinates(pos.latitude, pos.longitude)).first;
+      final parts = [m.locality, m.administrativeArea]
+          .where((s) => s != null && s.isNotEmpty);
+      if (parts.isNotEmpty) name = parts.join(', ');
+    } catch (_) {}
+    await setLocation(pos.latitude, pos.longitude, name);
+    return null;
+  }
+
+  Future<String?> search(String query) async {
+    final q = query.trim();
+    if (q.isEmpty) return 'Shehar, gaon ya pincode likhein';
+    try {
+      for (final l in await locationFromAddress('$q, India')) {
+        if (l.latitude > 6 && l.latitude < 38 && l.longitude > 68 && l.longitude < 98) {
+          await setLocation(l.latitude, l.longitude, q);
+          return null;
+        }
+      }
+    } catch (_) {}
+    return 'Jagah nahi mili. Zile ke naam ke saath likhein';
   }
 
   Map<String, DateTime> times(DateTime day) {
