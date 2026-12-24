@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:adhan/adhan.dart';
 import 'package:flutter/material.dart';
+import 'azan.dart';
 import 'main.dart';
 import 'settings.dart';
 
@@ -9,6 +10,15 @@ Widget title(String t) => Padding(
     padding: const EdgeInsets.only(bottom: 16),
     child: Text(t, style: const TextStyle(fontSize: 28, fontFamily: 'serif', color: gold)));
 
+Future<void> detect(BuildContext context) async {
+  final messenger = ScaffoldMessenger.of(context);
+  messenger.showSnackBar(const SnackBar(content: Text('Location dhoond rahe hain...')));
+  final error = await settings.useGps();
+  messenger.hideCurrentSnackBar();
+  messenger.showSnackBar(
+      SnackBar(content: Text(error ?? 'Location lock ho gayi: ${settings.place}')));
+}
+
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
   @override
@@ -16,16 +26,16 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeState extends State<HomeScreen> {
-  late final Timer timer = Timer.periodic(const Duration(seconds: 1), (_) => setState(() {}));
+  Timer? timer;
   @override
   void initState() {
     super.initState();
-    timer.isActive;
+    timer = Timer.periodic(const Duration(seconds: 1), (_) => setState(() {}));
   }
 
   @override
   void dispose() {
-    timer.cancel();
+    timer?.cancel();
     super.dispose();
   }
 
@@ -44,7 +54,11 @@ class _HomeState extends State<HomeScreen> {
     return ListView(padding: const EdgeInsets.all(20), children: [
       title('Assalamu Alaikum'),
       Text(settings.place),
-      const SizedBox(height: 32),
+      TextButton.icon(
+          onPressed: () => detect(context),
+          icon: const Icon(Icons.my_location),
+          label: const Text('GPS se location lock karein')),
+      const SizedBox(height: 24),
       Center(
         child: SizedBox.square(
           dimension: 260,
@@ -64,16 +78,32 @@ class _HomeState extends State<HomeScreen> {
   }
 }
 
-class NamazScreen extends StatelessWidget {
+class NamazScreen extends StatefulWidget {
   const NamazScreen({super.key});
+  @override
+  State<NamazScreen> createState() => _NamazState();
+}
+
+class _NamazState extends State<NamazScreen> {
   @override
   Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(20), children: [
         title('Namaz ke Waqt'),
+        Text(settings.place),
         for (final e in settings.times(DateTime.now()).entries)
           Card(
               child: ListTile(
-                  title: Text(e.key),
-                  trailing: Text(clock(context, e.value), style: const TextStyle(fontSize: 20, color: gold)))),
+            title: Text(e.key),
+            subtitle: Text(clock(context, e.value),
+                style: const TextStyle(fontSize: 20, color: gold)),
+            trailing: e.key == 'Sunrise'
+                ? null
+                : Switch(
+                    value: azanOn(e.key),
+                    onChanged: (v) async {
+                      await setAzan(e.key, v);
+                      setState(() {});
+                    }),
+          )),
       ]);
 }
 
@@ -110,7 +140,7 @@ class SettingsScreen extends StatelessWidget {
         const SizedBox(height: 16),
         DropdownButtonFormField<String>(
           value: settings.method,
-          decoration: const InputDecoration(labelText: 'Calculation method'),
+          decoration: const InputDecoration(labelText: 'Waqt ke hisaab ka tareeqa'),
           items: const [
             DropdownMenuItem(value: 'karachi', child: Text('Karachi')),
             DropdownMenuItem(value: 'muslim_world_league', child: Text('Muslim World League')),
@@ -122,16 +152,11 @@ class SettingsScreen extends StatelessWidget {
           leading: const Icon(Icons.my_location),
           title: const Text('GPS se location'),
           subtitle: Text(settings.place),
-          onTap: () async {
-            final error = await settings.useGps();
-            if (error != null && context.mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
-            }
-          },
+          onTap: () => detect(context),
         ),
         ListTile(
-            leading: const Icon(Icons.edit_location_alt),
-            title: const Text('Manual location'),
+            leading: const Icon(Icons.search),
+            title: const Text('Jagah dhoondein'),
             onTap: () => manual(context)),
         const Text('Waqt adjustment (minute)'),
         for (final n in prayerNames)
@@ -144,25 +169,25 @@ class SettingsScreen extends StatelessWidget {
       ]);
 
   Future<void> manual(BuildContext context) async {
-    final lat = TextEditingController(text: '${settings.lat}');
-    final lng = TextEditingController(text: '${settings.lng}');
+    final text = TextEditingController();
+    final messenger = ScaffoldMessenger.of(context);
     await showDialog(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('Manual location'),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(controller: lat, decoration: const InputDecoration(labelText: 'Latitude')),
-          TextField(controller: lng, decoration: const InputDecoration(labelText: 'Longitude')),
-        ]),
+        title: const Text('Apni jagah likhein'),
+        content: TextField(
+          controller: text,
+          decoration: const InputDecoration(hintText: 'Shehar, gaon ya pincode'),
+        ),
         actions: [
           TextButton(
-            onPressed: () {
-              final a = double.tryParse(lat.text), b = double.tryParse(lng.text);
-              if (a == null || b == null || a.abs() > 90 || b.abs() > 180) return;
-              settings.setLocation(a, b, 'Manual location');
+            onPressed: () async {
               Navigator.pop(c);
+              final error = await settings.search(text.text);
+              messenger.showSnackBar(
+                  SnackBar(content: Text(error ?? 'Location save ho gayi')));
             },
-            child: const Text('Save'),
+            child: const Text('Dhoondein'),
           ),
         ],
       ),
