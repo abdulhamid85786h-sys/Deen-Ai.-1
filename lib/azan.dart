@@ -33,14 +33,18 @@ void scheduleAzan() {
   });
 }
 
+NotificationDetails _details(bool fajr) => NotificationDetails(
+    android: AndroidNotificationDetails(
+        fajr ? 'azan_fajr' : 'azan_main', fajr ? 'Fajr Azan' : 'Azan',
+        sound: RawResourceAndroidNotificationSound(fajr ? 'azan_fajr' : 'azan'),
+        audioAttributesUsage: AudioAttributesUsage.alarm,
+        importance: Importance.max,
+        priority: Priority.high,
+        category: AndroidNotificationCategory.alarm));
+
 Future<void> _schedule() async {
   await _plugin.cancelAll();
   final exact = await _android?.canScheduleExactNotifications() ?? false;
-  const details = NotificationDetails(
-      android: AndroidNotificationDetails('azan', 'Azan',
-          importance: Importance.max,
-          priority: Priority.high,
-          category: AndroidNotificationCategory.alarm));
   final now = DateTime.now();
   var id = 0;
   for (var d = 0; d < 30; d++) {
@@ -54,7 +58,7 @@ Future<void> _schedule() async {
         '${e.key} ka waqt',
         '${e.key} ki namaz ka waqt ho gaya hai',
         tz.TZDateTime.from(e.value, tz.UTC),
-        details,
+        _details(e.key == 'Fajr'),
         androidScheduleMode: exact
             ? AndroidScheduleMode.exactAllowWhileIdle
             : AndroidScheduleMode.inexactAllowWhileIdle,
